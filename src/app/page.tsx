@@ -1,101 +1,100 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import Navbar from "@/components/Navbar";
+import Hero from "@/components/Hero";
+import MetricsCards from "@/components/MetricsCards";
+import RepoActivity from "@/components/RepoActivity";
+import PRList from "@/components/PRList";
+import Footer from "@/components/Footer";
+import { fetchRepo, fetchPRs, computeMetrics, type PR, type RepoInfo, type PRMetrics } from "@/lib/github";
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+  const [repoName, setRepoName] = useState("facebook/react");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [prs, setPrs] = useState<PR[]>([]);
+  const [repoInfo, setRepoInfo] = useState<RepoInfo | null>(null);
+  const [metrics, setMetrics] = useState<PRMetrics>({
+    total: 0, open: 0, merged: 0, closed: 0,
+    avgAdditions: 0, avgDeletions: 0, avgChangedFiles: 0, totalComments: 0,
+  });
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  const loadRepo = useCallback(async (repo: string) => {
+    setLoading(true);
+    setError("");
+    setRepoName(repo);
+
+    try {
+      const [info, pulls] = await Promise.all([
+        fetchRepo(repo).catch(() => null),
+        fetchPRs(repo, 1).catch(() => [] as PR[]),
+      ]);
+
+      if (!info && pulls.length === 0) {
+        setError(`Repo "${repo}" not found or has no PRs`);
+        setLoading(false);
+        return;
+      }
+
+      setRepoInfo(info);
+      setPrs(pulls);
+      setMetrics(computeMetrics(pulls));
+
+      // Fetch more pages if needed
+      if (pulls.length === 100) {
+        const page2 = await fetchPRs(repo, 2).catch(() => [] as PR[]);
+        const all = [...pulls, ...page2];
+        setPrs(all);
+        setMetrics(computeMetrics(all));
+      }
+    } catch {
+      setError("Failed to load repo data. Check the repo name and try again.");
+    }
+
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadRepo("facebook/react");
+  }, [loadRepo]);
+
+  return (
+    <main className="min-h-screen">
+      <Navbar />
+      <Hero onSearch={loadRepo} />
+
+      {loading ? (
+        <div className="py-32 text-center">
+          <div className="font-pixel text-pixel-green text-lg animate-blink mb-4">
+            LOADING...
+          </div>
+          <div className="font-terminal text-pixel-muted">
+            $ fetching PR data from GitHub API
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      ) : error ? (
+        <div className="py-32 text-center px-4">
+          <div className="pixel-card max-w-lg mx-auto border-pixel-red">
+            <p className="font-terminal text-2xl text-pixel-red mb-4">[ ERROR ]</p>
+            <p className="font-terminal text-lg text-pixel-muted">{error}</p>
+            <button
+              onClick={() => loadRepo("facebook/react")}
+              className="pixel-btn mt-6"
+            >
+              [ LOAD DEFAULT ]
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <MetricsCards metrics={metrics} repoName={repoName} />
+          <RepoActivity prs={prs} repoInfo={repoInfo} />
+          <PRList prs={prs} />
+        </>
+      )}
+
+      <Footer />
+    </main>
   );
 }
